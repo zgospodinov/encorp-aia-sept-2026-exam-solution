@@ -25,7 +25,7 @@ export default async function DashboardPage() {
     );
   }
 
-  const tickets = await (await ticketRepository()).listRecent();
+  const tickets = await (await ticketRepository()).listForDashboard();
 
   return (
     <div className="flex flex-1 flex-col">

@@ -34,9 +34,16 @@ export async function callN8nWebhook<T>(
 
   const body: unknown = await response.json().catch(() => null);
   if (response.ok) return { ok: true, data: body as T };
-  if (response.status >= 500 || (response.status === 404 && body === null)) {
-    // 404 without a JSON body = webhook not registered (workflow inactive).
+  if (response.status >= 500 || (response.status === 404 && !hasContractError(body))) {
+    // 404 without our { error: { code } } shape = webhook not registered (workflow inactive).
+    // n8n answers that case with its own JSON ({ code: 404, message: "...not registered" }).
     return { ok: false, kind: "unavailable", status: response.status, body };
   }
   return { ok: false, kind: "rejected", status: response.status, body };
+}
+
+/** True when the body is a workflow-made error ({ error: { code } }, docs/api-contract.md). */
+export function hasContractError(body: unknown): boolean {
+  const error = (body as { error?: { code?: unknown } } | null)?.error;
+  return typeof error?.code === "string" && error.code.length > 0;
 }
