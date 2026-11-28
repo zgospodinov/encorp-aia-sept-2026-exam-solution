@@ -73,7 +73,8 @@ flowchart LR
 - **RLS на всяка таблица.** `anon` няма права върху таблиците. Влязъл потребител, който не е в `support_staff`, вижда 0 реда. Служителят чете `tickets`/`orders` и може да променя само `status`, `status_reason`, `processed_by`. `processed_by` се записва от тригер от JWT-то. Мениджърът чете и `security_log`/`error_log`. `kb_documents` и `n8n_chat_histories` са само за сървъра.
 - **Тайни:** само в Vercel env и n8n Credentials; `.env*` са в `.gitignore`; в историята на git няма ключове (проверено в P6).
 - **n8n:** webhook с Header Auth; SQL само с параметри (`$1`); текстът на клиента минава injection проверка, а в промптовете е маркиран като данни, не инструкции; имейлите са plain text.
-- **Уеб:** валидация със zod и в браузъра, и в API route-а; honeypot поле; rate limit 5/мин на IP (по `x-vercel-forwarded-for` / `x-real-ip`); security headers (`nosniff`, `DENY` frame, referrer, permissions); R1 не издава дали поръчката съществува.
+- **Уеб:** валидация със zod и в браузъра, и в API route-а; honeypot поле; rate limit 5/мин на IP (по `x-vercel-forwarded-for` / `x-real-ip`); security headers (`nosniff`, `DENY` frame, referrer, permissions); Content-Security-Policy с nonce на всяка заявка (`proxy.ts`, `lib/csp.ts`): скриптове само със nonce, връзки само към Supabase, без iframe вграждане; R1 не издава дали поръчката съществува.
+- **Вход:** само за служители (`support_staff` + RLS); 10 опита за 15 мин на IP и на акаунт (над лимитите на Supabase Auth); съобщението не казва дали акаунтът съществува.
 
 ## Променливи на средата
 Само имената, вж. [.env.example](.env.example).
@@ -126,6 +127,9 @@ node tests/scenarios/run-scenarios.mjs https://hometech-support-desk.vercel.app 
 | 7 | Съобщението при timeout обещаваше имейл с номер, който никой не праща. Клиентът изпращаше пак и се правеше дубликат. | Текстът казва, че запитването може вече да е прието. |
 | 8 | Таблото и статистиката виждаха само последните 200 запитвания; старите отворени изчезваха. | Винаги се зареждат всички отворени плюс последните 200. |
 | 9 | Таймерите за „светване“ на ред не се чистеха при unmount. | Чистят се в cleanup на ефекта. |
+| 10 | (security) Нямаше Content-Security-Policy. | CSP с nonce за всяка страница; страниците се рендерират при заявка. |
+| 11 | (security) Входът нямаше собствена защита срещу налучкване на пароли. | Лимит 10 опита / 15 мин на IP и на акаунт. |
+| 12 | (security) В Supabase Auth беше разрешена публична регистрация. | Изключена в Auth настройките. Самостоятелно регистриран акаунт и без това не вижда нищо (всяка политика минава през `is_staff()`). |
 
 Supabase Security Advisor след поправките: 0 грешки, 1 предупреждение (Leaked Password Protection, настройка в Auth). В историята на git няма тайни.
 
@@ -134,6 +138,6 @@ Supabase Security Advisor след поправките: 0 грешки, 1 пр�
 - **Тестов режим на имейлите:** в PoC всички отговори до клиенти отиват на `test_recipient`.
 - **Одобрението е по Gmail линк:** който има линка, решава. Следва одобрение и редакция от таблото с вход (P5, WF-4).
 - **Rate limit-ът е в паметта** на една serverless инстанция (първа линия срещу спам). В бонуса се сменя със споделен store.
-- **Няма Content-Security-Policy** (Next.js inline скриптове изискват nonce). Входът разчита на ограниченията на Supabase Auth; Leaked Password Protection не е включена.
+- **Leaked Password Protection** (проверка срещу HaveIBeenPwned) е само в платения план на Supabase; проектът е на Free. Приет риск: акаунтите се създават от администратор със силна парола, а входът има лимит на опитите. Включва се с един ключ при Pro план.
 - **Отговор от клиента** по имейл не се обработва (няма Gmail Trigger).
 - **Предстои:** P7 (Docker, compose, CI, Better Auth) → PROD на собствен сървър → P5 (редакция и изпращане от таблото, проследяване, снимка, асистент за мениджъра, дневен отчет, reranker).
