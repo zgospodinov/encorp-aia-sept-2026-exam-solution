@@ -41,11 +41,25 @@ deploy/               бонус: docker compose, Dockerfile, cloud-init, backup
 
 **Ред на изпълнение (решение от 2026-11-28):** P0–P4 → **P6 → P7 → PROD → P5**. Първо се завършват основната задача и бонусът (собствен сървър). Допълнителните функции от P5 са последни, след като двете задачи са окомплектовани.
 
+**Състояние (2026-11-28):**
+
+| Етап | Състояние | PR |
+|---|---|---|
+| P0 Bootstrap | ✅ | #1 |
+| P1 База данни | ✅ | #2 |
+| P2 Фронтенд | ✅ | #3 |
+| P3 n8n workflow-и | ✅ | #4 |
+| P4 Тестове | ✅ | #5 |
+| P6 Преглед | ✅ | #6, #7 |
+| P7 Подготовка на бонуса | ✅ | #8 |
+| PROD Собствен сървър | ✅ предаден | #9, #10 |
+| P5 Допълнителна стойност | ⬜ следващ | — |
+
 ### P0 — Bootstrap (`chore/bootstrap`)
 - [x] Git репо, `.gitignore`, `.env.example`, шаблони за commit и PR, `CONTRIBUTING.md`
 - [x] `docs/requirements-analysis.md`, `docs/implementation-plan.md`, `docs/architecture.md`
 - [x] `data/handbook.md`, `data/orders.csv`
-- [ ] Публично GitHub репо + PR #1
+- [x] Публично GitHub репо + PR #1
 
 ### P1 — База данни (`feat/db-schema`) — Supabase MCP, без ръчен SQL
 - Проект в ЕС регион.
@@ -124,6 +138,14 @@ deploy/               бонус: docker compose, Dockerfile, cloud-init, backup
 
 ### PROD — Деплой на собствен сървър (отделна сесия към сървъра)
 DigitalOcean droplet във Frankfurt (Ubuntu LTS, cloud-init) → DO Cloud Firewall (80/443 за всички; 22 и 9443 само от личното IP; 81 затворен) → Cloudflare DNS `app.<домейн>` и `n8n.<домейн>` → Let's Encrypt през NPM → release в Portainer (re-pull на image) → импорт на WF и credentials → бекъп + тестван restore → CSO одит без критични находки → снимка на firewall правилата → README секция. След проверката от менторите droplet-ът се унищожава.
+- **Изпълнено (2026-11-28), с отклонения от плана:**
+  - Регион LON1 вместо Frankfurt: FRA1 не беше наличен при създаването. Преместването е описано в [production.md](production.md#ограничения-и-следващи-стъпки).
+  - Домейни `exam-app.gospodinov.dev` и `exam-n8n.gospodinov.dev`: поддомейнът `n8n` вече се ползва от инстанцията за Vercel варианта.
+  - Cloudflare е в proxy режим (SSL Full strict). NPM чете `CF-Connecting-IP`, така че rate limit-ът брои по истинското IP.
+  - n8n е в compose stack-а на сървъра; старата n8n.gospodinov.dev не е пипана.
+  - CSO одит: 0 критични, 0 високи, 1 средна (липсващ CODEOWNERS, поправена в #9). Добавени са gitleaks (pre-commit + CI job `secrets`) и branch ruleset на `main` (PR, review от Code Owners, задължителни `checks`, `docker-smoke`, `secrets`).
+  - Root паролата на droplet-а е заключена. MFA в n8n е пропуснат, защото сървърът се изтрива след проверката.
+  - Описание: [production.md](production.md); README секция „PROD: собствен сървър (бонус)“.
 
 ## 5. Проверка (Definition of Done)
 - **База:** Security Advisor без грешки; anon не чете `tickets`/`orders`; влязъл не-служител вижда 0 реда.
@@ -134,3 +156,5 @@ DigitalOcean droplet във Frankfurt (Ubuntu LTS, cloud-init) → DO Cloud Fire
 
 ## 6. Предаване
 Имейл до ментора до 18:00 (изпраща се ръчно): Vercel URL, тестов акаунт на служител, GitHub репо, експорти в `n8n/`, README. За бонуса: HTTPS домейн, снимка на Cloud Firewall, резюме на CSO одита.
+
+- [x] Бонус (собствен сървър): имейлът е изпратен на 2026-11-28 с адресите, тестовия вход, снимката на `exam-fw` и резюмето на CSO одита.
