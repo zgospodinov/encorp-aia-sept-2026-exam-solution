@@ -8,7 +8,7 @@ PoC уеб приложение за поддръжка на онлайн маг
 | Тестов служител | `spaska.angelova@mailsac.com` (роля `agent`), паролата се изпраща отделно |
 | n8n | self-hosted, 4 публикувани workflow-а, експорти в [n8n/workflows/](n8n/workflows/) |
 | База | Supabase (eu-central-1): Postgres + pgvector, Auth, Realtime, Storage |
-| Собствен сървър (бонус) | Docker stack: NGINX Proxy Manager, Postgres + pgvector, n8n, app с Better Auth и SSE — [deploy/README.md](deploy/README.md) |
+| Собствен сървър (бонус) | https://exam-app.gospodinov.dev · n8n: https://exam-n8n.gospodinov.dev — Docker stack на DigitalOcean, [docs/production.md](docs/production.md) |
 
 ## Документация
 - [Анализ на изискванията](docs/requirements-analysis.md): противоречия, неясноти и взети решения
@@ -17,6 +17,7 @@ PoC уеб приложение за поддръжка на онлайн маг
 - [Дизайн на n8n](docs/n8n-design.md): възли, правила, стратегия за грешки
 - [Договор уеб ↔ n8n](docs/api-contract.md)
 - [Резултати от тестовете](docs/test-results.md): 10/10 сценария + 5/5 гранични случая + грешки
+- [PROD на собствен сървър](docs/production.md): инфраструктура, контейнери, тайни, бекъп и restore, проверки, CSO одит
 - [Собствен сървър: runbook](deploy/README.md): compose, роли в базата, cloud-init, бекъп/restore, release/rollback
 - [n8n change log](n8n/CHANGELOG.md) · [Процес на работа](CONTRIBUTING.md)
 
@@ -137,6 +138,15 @@ node tests/scenarios/run-scenarios.mjs https://hometech-support-desk.vercel.app 
 
 Supabase Security Advisor след поправките: 0 грешки, 1 предупреждение (Leaked Password Protection, настройка в Auth). В историята на git няма тайни.
 
+## PROD: собствен сървър (бонус)
+Същото приложение без Vercel и Supabase, на DigitalOcean droplet: Next.js (`DATA_BACKEND=postgres`, Better Auth, SSE вместо Realtime), Postgres + pgvector, n8n и NGINX Proxy Manager в един docker compose stack, управляван от Portainer. Подробно: [docs/production.md](docs/production.md).
+
+- **Мрежа:** публични са само 80/443 през NPM (Let's Encrypt, HSTS) зад Cloudflare. Postgres и n8n нямат публикувани портове. SSH и Portainer са достъпни само от едно IP и през SSH тунел.
+- **Контейнери:** точни версии, `app`/`db-migrate` като `nextjs` с `cap_drop: ALL`, роли в базата с минимални права.
+- **Release:** PR → CI (`secrets`, `checks`, `docker-smoke`) → GHCR image с версия → ръчно в Portainer. Rollback е предишният таг.
+- **Бекъп:** всяка нощ `pg_dump` на двете бази; restore е тестван в отделна база.
+- **CSO одит (28.11.2026):** 0 критични, 0 високи, 1 средна (поправена: CODEOWNERS + branch ruleset); добавен gitleaks в pre-commit и CI.
+
 ## Ограничения и следващи стъпки
 - **Gmail и Drive OAuth са в режим Testing:** токените изтичат на 7 дни → reconnect преди демо. За реална работа: фирмена кутия и OAuth приложение In production ([n8n-design §9](docs/n8n-design.md)).
 - **Тестов режим на имейлите:** в PoC всички отговори до клиенти отиват на `test_recipient`.
@@ -144,4 +154,5 @@ Supabase Security Advisor след поправките: 0 грешки, 1 пр�
 - **Rate limit-ът е в паметта.** На Vercel е за една serverless инстанция (първа линия срещу спам). На собствения сървър app-ът е един контейнер, така че лимитът важи за всички заявки; при няколко реплики трябва споделен store.
 - **Leaked Password Protection** (проверка срещу HaveIBeenPwned) е само в платения план на Supabase; проектът е на Free. Приет риск: акаунтите се създават от администратор със силна парола, а входът има лимит на опитите. Включва се с един ключ при Pro план.
 - **Отговор от клиента** по имейл не се обработва (няма Gmail Trigger).
-- **Предстои:** PROD на собствен сървър (P7 е готов: [deploy/README.md](deploy/README.md)) → P5 (редакция и изпращане от таблото, проследяване, снимка, асистент за мениджъра, дневен отчет, reranker).
+- **PROD на собствен сървър:** ограниченията (регион LON1, един сървър, ръчно копиран бекъп) са в [docs/production.md](docs/production.md#ограничения-и-следващи-стъпки).
+- **Предстои:** P5 (редакция и изпращане от таблото, проследяване, снимка, асистент за мениджъра, дневен отчет, reranker).
