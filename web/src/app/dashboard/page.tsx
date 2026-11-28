@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { dataBackend } from "@/lib/backend";
 import { authService, ticketRepository } from "@/lib/data/server";
-import { getServerSupabase } from "@/lib/supabase/server";
 import { signOut } from "../login/actions";
 import { Dashboard } from "./dashboard";
 
 export const metadata: Metadata = { title: "Табло", robots: { index: false } };
 
 export default async function DashboardPage() {
-  const staff = await (await authService()).currentStaff();
+  const auth = await authService();
+  const staff = await auth.currentStaff();
 
   if (!staff) {
-    const { data } = await (await getServerSupabase()).auth.getClaims();
-    if (!data?.claims?.sub) redirect("/login");
+    if (!(await auth.isSignedIn())) redirect("/login");
     // Signed in, but not in support_staff: RLS would show 0 rows anyway.
     return (
       <main className="mx-auto max-w-md flex-1 px-4 py-16 text-center">
@@ -45,7 +45,7 @@ export default async function DashboardPage() {
           </div>
         </div>
       </header>
-      <Dashboard initialTickets={tickets} />
+      <Dashboard initialTickets={tickets} realtime={dataBackend() === "postgres" ? "sse" : "supabase"} />
     </div>
   );
 }

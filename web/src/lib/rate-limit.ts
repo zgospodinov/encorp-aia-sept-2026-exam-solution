@@ -3,7 +3,7 @@ import "server-only";
 /**
  * Best-effort, in-memory fixed-window rate limit per key (e.g. client IP).
  * On serverless it is per instance only — a first line against form spam, not a guarantee.
- * The self-hosted bonus can replace it with a shared store.
+ * Self-hosted, the app is one container, so it covers all requests; several replicas would need a shared store.
  */
 const buckets = new Map<string, { count: number; resetAt: number }>();
 
