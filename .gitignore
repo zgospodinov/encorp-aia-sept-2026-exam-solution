@@ -36,3 +36,6 @@ Thumbs.db
 backups/
 *.dump
 *.sql.gz
+
+# Local security audit reports (/cso)
+.gstack/

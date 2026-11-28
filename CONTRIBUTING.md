@@ -32,3 +32,7 @@ Refs:
 ## Тайни
 - Никога в git: `.env*` са в `.gitignore`; в репото има само `.env.example` с имена.
 - n8n ключовете са в n8n Credentials, не в нодове.
+- Проверка за тайни с [gitleaks](https://github.com/gitleaks/gitleaks), правила в [`.gitleaks.toml`](.gitleaks.toml):
+  - локално преди всеки commit: включва се веднъж за клонинга с `git config core.hooksPath .githooks`. Ползва `gitleaks`, ако е инсталиран, иначе закачения image през Docker или Podman;
+  - в CI: job `secrets` сканира цялата git история при всеки PR и push към `main`.
+- Фалшиво сработване се добавя в `.gitleaks.toml`, не се заобикаля с `--no-verify`.
