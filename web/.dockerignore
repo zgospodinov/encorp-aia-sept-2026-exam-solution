@@ -1,0 +1,12 @@
+node_modules
+.next
+.vercel
+coverage
+*.tsbuildinfo
+next-env.d.ts
+# Never send local secrets into the build context
+.env
+.env.*
+Dockerfile
+.dockerignore
+npm-debug.log*

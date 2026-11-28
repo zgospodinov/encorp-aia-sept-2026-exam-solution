@@ -1,0 +1,149 @@
+# Smart Support Desk — self-hosted production stack (bonus).
+#
+# Portainer: Stacks → Add stack → "prod" → Repository: this repo, Compose path deploy/docker-compose.yml,
+# Environment variables → Advanced mode → paste the filled-in production env (deploy/.env.example).
+# CLI alternative: cd /opt/stack && docker compose --env-file .env -f docker-compose.yml up -d
+#
+# Only NGINX Proxy Manager publishes ports to the internet (80/443). Its admin UI (81) is bound to
+# 127.0.0.1 and reached through an SSH tunnel. Postgres, n8n and the app are reachable only inside
+# the `internal` network. All data lives in named volumes.
+#
+# Release: GitHub Actions publishes ghcr.io/<owner>/<repo>:X.Y.Z → change APP_IMAGE → Update the stack
+# (Re-pull image). Rollback = previous tag. db-migrate runs on every deploy and is idempotent.
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  npm:
+    image: jc21/nginx-proxy-manager:${NPM_VERSION:-2.17.0}
+    container_name: npm
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "127.0.0.1:81:81" # admin UI: ssh -L 8181:127.0.0.1:81 deploy@<server>
+    volumes:
+      - npm_data:/data
+      - npm_letsencrypt:/etc/letsencrypt
+    networks: [internal]
+    logging: *logging
+
+  postgres:
+    image: pgvector/pgvector:${PGVECTOR_VERSION:-0.8.1-pg17}
+    container_name: postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-ssd}
+      TZ: Europe/Sofia
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    shm_size: 128mb
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal]
+    logging: *logging
+    # no ports: — not reachable from the internet
+
+  db-migrate:
+    # Same image as the app: applies db/*.sql, creates least-privilege roles and n8n's database, then exits.
+    image: ${APP_IMAGE:?set APP_IMAGE to an exact version, e.g. ghcr.io/owner/repo:0.1.0}
+    container_name: db-migrate
+    restart: "no"
+    command: ["node", "scripts/db-migrate.mjs"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-ssd}
+      SSD_WEB_DB_PASSWORD: ${SSD_WEB_DB_PASSWORD:?set SSD_WEB_DB_PASSWORD}
+      SSD_N8N_DB_PASSWORD: ${SSD_N8N_DB_PASSWORD:?set SSD_N8N_DB_PASSWORD}
+      N8N_DB_PASSWORD: ${N8N_DB_PASSWORD:?set N8N_DB_PASSWORD}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal]
+    logging: *logging
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-2.49.8}
+    container_name: n8n
+    restart: unless-stopped
+    depends_on:
+      db-migrate: { condition: service_completed_successfully }
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: n8n
+      DB_POSTGRESDB_PASSWORD: ${N8N_DB_PASSWORD}
+      N8N_HOST: ${N8N_DOMAIN:?set N8N_DOMAIN}
+      N8N_PROTOCOL: https
+      N8N_PORT: 5678
+      WEBHOOK_URL: https://${N8N_DOMAIN}/
+      N8N_PROXY_HOPS: 1
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY and keep a copy}
+      N8N_SECURE_COOKIE: "true"
+      N8N_RUNNERS_ENABLED: "true"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: 336
+      GENERIC_TIMEZONE: Europe/Sofia
+      TZ: Europe/Sofia
+    volumes:
+      - n8n_data:/home/node/.n8n
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal]
+    logging: *logging
+
+  app:
+    image: ${APP_IMAGE}
+    container_name: app
+    restart: unless-stopped
+    depends_on:
+      db-migrate: { condition: service_completed_successfully }
+    environment:
+      DATA_BACKEND: postgres
+      DATABASE_URL: postgresql://ssd_web:${SSD_WEB_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-ssd}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+      BETTER_AUTH_URL: https://${APP_DOMAIN:?set APP_DOMAIN}
+      # Internal call app → n8n (never leaves the Docker network, never reaches the browser).
+      N8N_TICKET_WEBHOOK_URL: http://n8n:5678/webhook/ssd-ticket
+      N8N_WEBHOOK_HEADER_NAME: X-Webhook-Key
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:?set N8N_WEBHOOK_SECRET}
+      UPLOADS_DIR: /app/uploads
+      TZ: Europe/Sofia
+    volumes:
+      - app_uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal]
+    logging: *logging
+
+networks:
+  internal:
+    name: ssd_internal
+
+volumes:
+  npm_data:
+  npm_letsencrypt:
+  pg_data:
+  n8n_data:
+  app_uploads:
