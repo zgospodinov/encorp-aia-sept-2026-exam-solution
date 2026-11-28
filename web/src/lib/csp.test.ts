@@ -17,6 +17,13 @@ describe("buildCsp", () => {
     expect(buildCsp("n", url, true)).toContain("'unsafe-eval'");
   });
 
+  it("is same-origin only for the self-hosted backend", () => {
+    const csp = buildCsp("n", null);
+    expect(csp).toContain("connect-src 'self';");
+    expect(csp).toContain("img-src 'self' blob: data:;");
+    expect(csp).not.toContain("supabase");
+  });
+
   it("creates a fresh nonce each time", () => {
     expect(createNonce()).not.toBe(createNonce());
   });

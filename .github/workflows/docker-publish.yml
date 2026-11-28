@@ -1,0 +1,87 @@
+# Publishes the app image to GHCR: ghcr.io/<owner>/<repo>
+#   push to main  → :main, :sha-<short>, and :<web/package.json version> if that version is not published yet
+#                   (versions are immutable: bump "version" in web/package.json to release a new one)
+#   tag vX.Y.Z    → :X.Y.Z
+# No automatic deploy: the release is picked by hand in Portainer (APP_IMAGE=...:X.Y.Z → Update the stack).
+# Every action is pinned to a commit SHA (tag in the comment).
+name: Docker publish
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Release version
+        id: version
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+        run: |
+          version=$(node -p "require('./web/package.json').version")
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::bad version $version"; exit 1; fi
+          image=${IMAGE,,}
+          if docker buildx imagetools inspect "$image:$version" >/dev/null 2>&1; then
+            echo "::notice::$image:$version already exists — publishing only :main and :sha-*. Bump web/package.json to release."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
+            type=sha,prefix=sha-
+            type=raw,value=${{ steps.version.outputs.value }},enable=${{ github.ref == 'refs/heads/main' && steps.version.outputs.new == 'true' }}
+            type=semver,pattern={{version}}
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: web
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Summary
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          {
+            echo "### Published images"
+            echo '```'
+            echo "$TAGS"
+            echo '```'
+            echo "Deploy: Portainer → Stacks → prod → APP_IMAGE=<version tag> → Update the stack (Re-pull image)."
+          } >> "$GITHUB_STEP_SUMMARY"

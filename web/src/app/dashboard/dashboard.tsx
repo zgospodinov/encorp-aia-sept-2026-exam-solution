@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { ticketRealtime } from "@/lib/data/realtime";
+import { getTicketRealtime, type RealtimeKind } from "@/lib/data/realtime";
 import {
   DEPARTMENT_LABELS,
   SENTIMENT_LABELS,
@@ -39,7 +39,7 @@ const dateTime = new Intl.DateTimeFormat("bg-BG", {
   minute: "2-digit",
 });
 
-export function Dashboard({ initialTickets }: { initialTickets: Ticket[] }) {
+export function Dashboard({ initialTickets, realtime }: { initialTickets: Ticket[]; realtime: RealtimeKind }) {
   const [tickets, setTickets] = useState(initialTickets);
   const [filters, setFilters] = useState<TicketFilters>({ ...EMPTY_FILTERS, status: "open" });
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -48,7 +48,11 @@ export function Dashboard({ initialTickets }: { initialTickets: Ticket[] }) {
 
   useEffect(() => {
     const timers = new Set<ReturnType<typeof setTimeout>>();
-    const unsubscribe = ticketRealtime.subscribe((change) => {
+    const unsubscribe = getTicketRealtime(realtime).subscribe((change) => {
+      if (change.type === "snapshot") {
+        setTickets(change.tickets);
+        return;
+      }
       if (change.type === "delete") {
         setTickets((list) => list.filter((t) => t.id !== change.id));
         return;
@@ -69,7 +73,7 @@ export function Dashboard({ initialTickets }: { initialTickets: Ticket[] }) {
       unsubscribe();
       timers.forEach(clearTimeout);
     };
-  }, []);
+  }, [realtime]);
 
   const visible = useMemo(() => sortTickets(filterTickets(tickets, filters)), [tickets, filters]);
   const stats = useMemo(() => openStats(tickets), [tickets]);

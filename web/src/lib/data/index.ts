@@ -1,6 +1,6 @@
 /**
- * Data access layer. The UI depends only on these interfaces; today they are backed by
- * Supabase (./supabase-*.ts). The self-hosted bonus swaps in a `pg` + Better Auth + SSE adapter.
+ * Data access layer. The UI depends only on these interfaces. DATA_BACKEND picks the adapter:
+ * Supabase (./supabase-*.ts, Vercel) or `pg` + Better Auth + SSE (./postgres-*.ts, self-hosted).
  */
 import type { StaffMember, Ticket, TicketStatusChange } from "@/lib/types";
 
@@ -22,11 +22,17 @@ export interface TicketRepository {
 export interface AuthService {
   /** Signed-in user who is in support_staff, or null (not signed in / not approved). */
   currentStaff(): Promise<StaffMember | null>;
+  /** True when there is a valid session, even if the user is not in support_staff. */
+  isSignedIn(): Promise<boolean>;
   signInWithPassword(email: string, password: string): Promise<{ ok: true } | { ok: false; message: string }>;
   signOut(): Promise<void>;
 }
 
-export type TicketChange = { type: "upsert"; ticket: Ticket } | { type: "delete"; id: number };
+export type TicketChange =
+  | { type: "upsert"; ticket: Ticket }
+  | { type: "delete"; id: number }
+  /** Full dashboard list, sent by the SSE stream after a reconnect so missed changes are not lost. */
+  | { type: "snapshot"; tickets: Ticket[] };
 
 export interface TicketRealtime {
   /** Streams ticket inserts/updates the current user may see. Returns an unsubscribe function. */

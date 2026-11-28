@@ -8,6 +8,7 @@ PoC уеб приложение за поддръжка на онлайн маг
 | Тестов служител | `spaska.angelova@mailsac.com` (роля `agent`), паролата се изпраща отделно |
 | n8n | self-hosted, 4 публикувани workflow-а, експорти в [n8n/workflows/](n8n/workflows/) |
 | База | Supabase (eu-central-1): Postgres + pgvector, Auth, Realtime, Storage |
+| Собствен сървър (бонус) | Docker stack: NGINX Proxy Manager, Postgres + pgvector, n8n, app с Better Auth и SSE — [deploy/README.md](deploy/README.md) |
 
 ## Документация
 - [Анализ на изискванията](docs/requirements-analysis.md): противоречия, неясноти и взети решения
@@ -16,6 +17,7 @@ PoC уеб приложение за поддръжка на онлайн маг
 - [Дизайн на n8n](docs/n8n-design.md): възли, правила, стратегия за грешки
 - [Договор уеб ↔ n8n](docs/api-contract.md)
 - [Резултати от тестовете](docs/test-results.md): 10/10 сценария + 5/5 гранични случая + грешки
+- [Собствен сървър: runbook](deploy/README.md): compose, роли в базата, cloud-init, бекъп/restore, release/rollback
 - [n8n change log](n8n/CHANGELOG.md) · [Процес на работа](CONTRIBUTING.md)
 
 ## Архитектура накратко
@@ -85,6 +87,8 @@ flowchart LR
 | `N8N_TICKET_WEBHOOK_URL` | само сървър (Vercel) | production webhook на WF-2 |
 | `N8N_WEBHOOK_HEADER_NAME`, `N8N_WEBHOOK_SECRET` | само сървър (Vercel) | същите като Header Auth credential-а в n8n |
 | `N8N_SEND_REPLY_WEBHOOK_URL`, `N8N_ASSISTANT_WEBHOOK_URL`, `SUPABASE_SERVICE_ROLE_KEY` | само сървър | за допълнителните функции (P5), още не се ползват |
+| `DATA_BACKEND` | само сървър | `supabase` (по подразбиране, Vercel) или `postgres` (собствен сървър) |
+| `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | само сървър | само при `DATA_BACKEND=postgres`; задават се от [deploy/docker-compose.yml](deploy/docker-compose.yml) |
 
 ## Локално пускане
 ```powershell
@@ -100,7 +104,7 @@ Copy-Item ..\.env.example .env.local
 ```powershell
 npm run dev
 ```
-Проверки: `npm run typecheck`, `npm run lint`, `npm test` (26 теста, Vitest), `npm run build`.
+Проверки: `npm run typecheck`, `npm run lint`, `npm test` (35 теста, Vitest), `npm run build`. Същите минават в GitHub Actions на всеки PR, плюс smoke тест на Docker image-а срещу pgvector.
 
 Без n8n променливите формата връща „В момента не можем да приемем запитването…“ (HTTP 503) — така е по дизайна.
 
@@ -137,7 +141,7 @@ Supabase Security Advisor след поправките: 0 грешки, 1 пр�
 - **Gmail и Drive OAuth са в режим Testing:** токените изтичат на 7 дни → reconnect преди демо. За реална работа: фирмена кутия и OAuth приложение In production ([n8n-design §9](docs/n8n-design.md)).
 - **Тестов режим на имейлите:** в PoC всички отговори до клиенти отиват на `test_recipient`.
 - **Одобрението е по Gmail линк:** който има линка, решава. Следва одобрение и редакция от таблото с вход (P5, WF-4).
-- **Rate limit-ът е в паметта** на една serverless инстанция (първа линия срещу спам). В бонуса се сменя със споделен store.
+- **Rate limit-ът е в паметта.** На Vercel е за една serverless инстанция (първа линия срещу спам). На собствения сървър app-ът е един контейнер, така че лимитът важи за всички заявки; при няколко реплики трябва споделен store.
 - **Leaked Password Protection** (проверка срещу HaveIBeenPwned) е само в платения план на Supabase; проектът е на Free. Приет риск: акаунтите се създават от администратор със силна парола, а входът има лимит на опитите. Включва се с един ключ при Pro план.
 - **Отговор от клиента** по имейл не се обработва (няма Gmail Trigger).
-- **Предстои:** P7 (Docker, compose, CI, Better Auth) → PROD на собствен сървър → P5 (редакция и изпращане от таблото, проследяване, снимка, асистент за мениджъра, дневен отчет, reranker).
+- **Предстои:** PROD на собствен сървър (P7 е готов: [deploy/README.md](deploy/README.md)) → P5 (редакция и изпращане от таблото, проследяване, снимка, асистент за мениджъра, дневен отчет, reranker).

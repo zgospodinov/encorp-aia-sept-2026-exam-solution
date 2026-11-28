@@ -1,0 +1,88 @@
+#cloud-config
+# Smart Support Desk — droplet bootstrap (Ubuntu 24.04 LTS, DigitalOcean "User data").
+# Replace the ssh_authorized_keys line with YOUR public key before creating the droplet.
+#
+# Result: user `deploy` (SSH key only; the account has no password, so sudo is passwordless and the
+# key is the only way in), root login and password auth disabled, automatic security updates
+# (with a 04:30 reboot when needed), Docker Engine + Compose plugin, 2 GB swap,
+# fail2ban for SSH, and Portainer CE bound to 127.0.0.1:9443 (reach it with an SSH tunnel).
+# Network exposure is controlled by the DO Cloud Firewall: 22 from the admin IP, 80/443 for all.
+
+package_update: true
+package_upgrade: true
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - fail2ban
+  - unattended-upgrades
+  - apt-listchanges
+
+users:
+  - name: deploy
+    gecos: Deploy user
+    groups: [sudo, docker]
+    shell: /bin/bash
+    lock_passwd: true
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAA_REPLACE_WITH_YOUR_PUBLIC_KEY exam-droplet
+
+ssh_pwauth: false
+disable_root: true
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/10-hardening.conf
+    permissions: "0644"
+    content: |
+      PermitRootLogin no
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PubkeyAuthentication yes
+      AllowUsers deploy
+      MaxAuthTries 3
+      X11Forwarding no
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    permissions: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
+  - path: /etc/apt/apt.conf.d/52unattended-upgrades-local
+    permissions: "0644"
+    content: |
+      Unattended-Upgrade::Remove-Unused-Dependencies "true";
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+  - path: /etc/fail2ban/jail.d/sshd.local
+    permissions: "0644"
+    content: |
+      [sshd]
+      enabled = true
+      maxretry = 5
+      bantime = 1h
+  - path: /etc/docker/daemon.json
+    permissions: "0644"
+    content: |
+      { "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "3" }, "live-restore": true }
+
+runcmd:
+  # Swap (2 GB): next build is done in CI, but n8n + Postgres + app need headroom on a 2 GB droplet.
+  - [sh, -c, "fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab"]
+  - [sh, -c, "echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf && sysctl -p /etc/sysctl.d/99-swap.conf"]
+  # Docker Engine + Compose plugin from Docker's apt repository (signed).
+  - install -m 0755 -d /etc/apt/keyrings
+  - [sh, -c, "curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc && chmod a+r /etc/apt/keyrings/docker.asc"]
+  - [sh, -c, "echo \"deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable\" > /etc/apt/sources.list.d/docker.list"]
+  - apt-get update
+  - apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  - usermod -aG docker deploy
+  - systemctl enable --now docker
+  # Portainer CE: loopback only → ssh -L 9443:127.0.0.1:9443 deploy@<server>. Create the admin within 5 minutes.
+  - docker volume create portainer_data
+  - docker run -d --name portainer --restart=always -p 127.0.0.1:9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v portainer_data:/data portainer/portainer-ce:2.45.4
+  - install -d -o deploy -g deploy -m 0750 /opt/stack /opt/stack/backups
+  - systemctl restart ssh
+  - systemctl enable --now fail2ban
+
+final_message: "Smart Support Desk droplet ready after $UPTIME s. Log in as deploy@<ip>."
