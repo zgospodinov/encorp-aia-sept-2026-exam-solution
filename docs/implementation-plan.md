@@ -115,6 +115,12 @@ deploy/               бонус: docker compose, Dockerfile, cloud-init, backup
 - `deploy/backup.sh` / `deploy/restore.sh` + тест на възстановяването.
 - GitHub Actions: PR → build + тестове; merge в `main` → Docker image с версия → GHCR; всички actions закачени по SHA; без автоматичен deploy.
 - Корекции спрямо `../infra` (порт 81 затворен, cloud-init) — вж. анализа, т. 7.
+- **Изпълнено (2026-11-28), с корекции по време на работа:**
+  - Схемата и ролите не са в `docker-entrypoint-initdb.d`: при stack от Git репо в Portainer bind mount-ите към файлове от репото не работят. Вместо това еднократна услуга `db-migrate` (същият app image) прилага `web/db/*.sql`, създава ролите `ssd_web` / `ssd_n8n` / `n8n` и базата на n8n; идемпотентна.
+  - Един Postgres контейнер с две бази (`ssd` и `n8n`) вместо отделен `n8n-db` — по-малко RAM на 2 GB droplet.
+  - Portainer е отделно (cloud-init), на `127.0.0.1:9443`; NPM админ на `127.0.0.1:81`. И двата през SSH тунел, така че в Cloud Firewall остават само 22 (личното IP) и 80/443.
+  - Better Auth без монтиран HTTP handler (само `auth.api.*` от server actions), без самостоятелна регистрация; служители през `web/scripts/create-staff.mjs`.
+  - Детайли и резултати от локалната проверка: [deploy/README.md](../deploy/README.md).
 
 ### PROD — Деплой на собствен сървър (отделна сесия към сървъра)
 DigitalOcean droplet във Frankfurt (Ubuntu LTS, cloud-init) → DO Cloud Firewall (80/443 за всички; 22 и 9443 само от личното IP; 81 затворен) → Cloudflare DNS `app.<домейн>` и `n8n.<домейн>` → Let's Encrypt през NPM → release в Portainer (re-pull на image) → импорт на WF и credentials → бекъп + тестван restore → CSO одит без критични находки → снимка на firewall правилата → README секция. След проверката от менторите droplet-ът се унищожава.
