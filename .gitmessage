@@ -1,0 +1,18 @@
+
+# <type>(<scope>): <subject>     ← max 72 символа, повелително наклонение
+#
+# type:  feat | fix | docs | chore | refactor | test | ci | security | n8n
+# scope: db | web | api | dashboard | wf-0..wf-6 | rules | kb | deploy | docs
+#
+# Why:
+# - защо е нужна промяната (изискване, бъг, R#, WF#)
+#
+# What:
+# - какво е променено (кратки точки)
+#
+# Refs:
+# - Етап P#, изискване/правило (напр. R3, WF-2), PR #
+#
+# Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+#
+# Редовете с # се игнорират.

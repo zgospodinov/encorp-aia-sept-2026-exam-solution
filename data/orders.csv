@@ -1,0 +1,11 @@
+order_number,customer_name,customer_email,product,purchase_offset,amount_eur,delivery_status,note
+HT-10421,Мария Петрова,maria.petrova@example.com,HT Plug Mini (2 бр.),today - 5 days,39.80,Доставена,
+HT-10422,Георги Иванов,georgi.ivanov@example.com,HT Cam Outdoor,today - 12 days,149.00,Доставена,
+HT-10423,Елена Димитрова,elena.d@example.com,HT Thermo 2,today - 45 days,129.00,Доставена,
+HT-10424,Николай Стоянов,n.stoyanov@example.com,HT Hub + 3 сензора,today - 30 months,199.00,Доставена,
+HT-10425,Anna Schmidt,anna.schmidt@example.de,HT Cam Indoor,today - 3 days,59.00,В движение,
+HT-10426,Иван Колев,ivan.kolev@example.com,HT Plug Mini,today - 20 days,19.90,Доставена,
+HT-10427,Десислава Маринова,desi.marinova@example.com,HT Thermo 2,today - 8 days,129.00,Доставена,
+HT-10428,Петър Георгиев,p.georgiev@example.com,HT Hub,today - 2 days,89.00,Неизпратена,
+HT-10429,Тест Собственик,<OWNER_EMAIL>,HT Plug Mini (2 бр.),today - 5 days,39.80,Доставена,copy of HT-10421 for real e-mail delivery
+HT-10430,Тест Собственик,<OWNER_EMAIL>,HT Cam Outdoor,today - 12 days,149.00,Доставена,copy of HT-10422 for real e-mail delivery
