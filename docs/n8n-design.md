@@ -201,7 +201,7 @@ flowchart LR
 | R7 | `answer_found_in_kb` ∧ ¬refund (дефект в първите 30 дни, решен от FAQ, също е R7) | Auto-answered | send | Low |
 | R8 (fallback) | всичко друго | Manual review | none | Medium |
 
-`policy_decision` = правилото; при R6 → `R6 (underlying: <base_rule>)`. `refund_amount` = `orders.amount_eur`, когато има искане за пари.
+`policy_decision` = правилото; при R6 → `R6 (underlying: <base_rule>)`. `refund_amount` = единична цена × `refund_quantity` от AI (1 ≤ q < поръчаните бройки), иначе `orders.amount_eur`; само когато има искане за пари. Бройките се вземат от „(N бр.)“ в `orders.product` (`Set Order Facts`: `order_quantity`, `unit_price`). R2/R3 сравняват сумата на поръчката.
 \* Спешност: High при R6; Medium при negative, refund или defect; иначе Low.
 
 ### 5.6 Предаване
