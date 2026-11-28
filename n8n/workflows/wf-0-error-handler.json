@@ -1,0 +1,283 @@
+{
+  "name": "Smart Support Desk | WF-0 | Error Handler",
+  "description": "Smart Support Desk: central Error Workflow — logs errors to error_log and e-mails the owner.",
+  "nodes": [
+    {
+      "id": "c03384d7-e6af-4283-83a3-a92a2cb7929f",
+      "name": "On Workflow Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "2fa96e6b-3475-45b7-ae97-4f13130b091a",
+      "name": "Set Error Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        260,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "wf-name",
+              "name": "workflow_name",
+              "value": "={{ $json.workflow?.name ?? \"unknown workflow\" }}",
+              "type": "string"
+            },
+            {
+              "id": "node-name",
+              "name": "node_name",
+              "value": "={{ $json.execution?.lastNodeExecuted ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "error-message",
+              "name": "error_message",
+              "value": "={{ String($json.execution?.error?.message ?? $json.trigger?.error?.message ?? \"Unknown error\").slice(0, 2000) }}",
+              "type": "string"
+            },
+            {
+              "id": "execution-url",
+              "name": "execution_url",
+              "value": "={{ $json.execution?.url ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "execution-id",
+              "name": "execution_id",
+              "value": "={{ $json.execution?.id ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "occurred-at",
+              "name": "occurred_at",
+              "value": "={{ $now.setZone(\"Europe/Sofia\").toFormat(\"yyyy-MM-dd HH:mm:ss\") }}",
+              "type": "string"
+            },
+            {
+              "id": "alert-to",
+              "name": "alert_to",
+              "value": "owner@example.com",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c609d8aa-13ef-45a5-93af-be1c278aff02",
+      "name": "Save Error To Log",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        520,
+        300
+      ],
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "error_log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow_name": "={{ $json.workflow_name }}",
+            "node_name": "={{ $json.node_name }}",
+            "error_message": "={{ $json.error_message }}",
+            "execution_url": "={{ $json.execution_url }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node_name",
+              "displayName": "node_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "replaceEmptyStrings": true
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "postgres": {
+          "name": "Postgres - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "id": "217235cc-2ccb-4565-9660-8d26758ae4f1",
+      "name": "Send Error Alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        780,
+        300
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $(\"Set Error Fields\").item.json.alert_to }}",
+        "subject": "=[SSD] Грешка в {{ $(\"Set Error Fields\").item.json.workflow_name }}",
+        "emailType": "text",
+        "message": "=Workflow: {{ $(\"Set Error Fields\").item.json.workflow_name }}\nНод: {{ $(\"Set Error Fields\").item.json.node_name || \"—\" }}\nГрешка: {{ $(\"Set Error Fields\").item.json.error_message }}\nИзпълнение: {{ $(\"Set Error Fields\").item.json.execution_id }} {{ $(\"Set Error Fields\").item.json.execution_url }}\nВреме: {{ $(\"Set Error Fields\").item.json.occurred_at }} (Europe/Sofia)\nЗапис в error_log: {{ $json.id ? \"да\" : \"НЕ (базата върна грешка)\" }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "5db6559a-4de4-4ce2-804d-f4fc52b660e0",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "id": "97ec33f3-b37d-4ea4-965e-f2cdf4822e77",
+      "name": "Note - Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -260
+      ],
+      "parameters": {
+        "content": "## Smart Support Desk | WF-0 | Error Handler\nError Workflow за WF-1…WF-3. Записва всяка грешка в `error_log` и праща Gmail известие до собственика.\nСъдържание на известието: workflow, нод, съобщение, ID и URL на изпълнението, време. Без входни данни на клиента.",
+        "color": 4,
+        "width": 520,
+        "height": 220
+      }
+    },
+    {
+      "id": "66fab15d-0f03-4706-ba84-71d00413f550",
+      "name": "Note - Error Strategy",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        480,
+        -260
+      ],
+      "parameters": {
+        "content": "## Стратегия за грешки\n- `Save Error To Log`: retry 3 × 2 s; при провал error output пак води към имейла (базата може да е причината).\n- `Send Error Alert`: без retry; ако Gmail падне, грешката се вижда в Executions.\n- WF-0 няма собствен Error Workflow (без цикъл).\n- Работи само за production изпълнения и само ако WF-0 е публикуван.",
+        "color": 3,
+        "width": 520,
+        "height": 220
+      }
+    },
+    {
+      "id": "ac67e39b-cab4-43ef-b3ae-b2b892543f98",
+      "name": "Note - Prerequisites",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        -260
+      ],
+      "parameters": {
+        "content": "## Prerequisites\n1. Credentials: `Postgres – Supabase SSD` (session pooler, SSL), `Gmail – Smart Support Desk` (OAuth2).\n2. Таблица `public.error_log` (supabase/migrations).\n3. `alert_to` в **Set Error Fields**.\n4. Публикуван; избран като Error Workflow в WF-1, WF-2, WF-3.",
+        "color": 6,
+        "width": 520,
+        "height": 220
+      }
+    }
+  ],
+  "connections": {
+    "On Workflow Error": {
+      "main": [
+        [
+          {
+            "node": "Set Error Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Error Fields": {
+      "main": [
+        [
+          {
+            "node": "Save Error To Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Error To Log": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Sofia",
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}
