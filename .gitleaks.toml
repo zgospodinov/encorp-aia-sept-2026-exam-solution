@@ -1,0 +1,16 @@
+# Secret scanning (gitleaks v8). Used by .githooks/pre-commit and the "secrets" job in CI.
+# Starts from the built-in rules; only known, deliberately public values are allowed below.
+title = "Smart Support Desk"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Lockfile hashes and throwaway CI-only passwords"
+paths = [
+  '''(^|/)package-lock\.json$''',
+]
+# CI test databases use passwords that end in "-not-secret" (.github/workflows/ci.yml).
+regexes = [
+  '''[a-z0-9-]+-not-secret''',
+]

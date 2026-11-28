@@ -1,0 +1,25 @@
+#!/bin/sh
+# Blocks a commit when the staged changes contain a secret (gitleaks, rules in .gitleaks.toml).
+# Enable once per clone:  git config core.hooksPath .githooks
+# Uses a local gitleaks if installed, otherwise the pinned container image (Docker or Podman).
+# Bypass only for a confirmed false positive: add it to .gitleaks.toml instead of --no-verify.
+set -eu
+
+GITLEAKS_IMAGE="ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
+ROOT=$(git rev-parse --show-toplevel)
+
+if command -v gitleaks >/dev/null 2>&1; then
+  exec gitleaks git --staged --redact --no-banner --config "$ROOT/.gitleaks.toml" "$ROOT"
+fi
+
+for engine in docker podman; do
+  if command -v "$engine" >/dev/null 2>&1; then
+    # MSYS_NO_PATHCONV keeps Git Bash on Windows from rewriting the container paths.
+    MSYS_NO_PATHCONV=1 exec "$engine" run --rm -v "$ROOT:/repo" -w /repo \
+      --entrypoint sh "$GITLEAKS_IMAGE" -c \
+      'git config --global --add safe.directory /repo && gitleaks git --staged --redact --no-banner --config /repo/.gitleaks.toml /repo'
+  fi
+done
+
+echo "pre-commit: gitleaks not found (install it, or Docker/Podman). Skipping the local secret scan; CI still runs it." >&2
+exit 0

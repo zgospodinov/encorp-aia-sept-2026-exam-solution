@@ -1,0 +1,5 @@
+# Changes here affect what gets built, published to GHCR and deployed.
+# Enforced when "Require review from Code Owners" is on for main.
+/.github/          @zgospodinov
+/deploy/           @zgospodinov
+/web/Dockerfile    @zgospodinov

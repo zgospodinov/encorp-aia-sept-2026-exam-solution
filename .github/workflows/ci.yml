@@ -1,4 +1,5 @@
 # CI: every pull request and every push to main.
+#   secrets       — gitleaks over the full git history
 #   checks        — lint, typecheck, unit tests, next build (web/)
 #   docker-smoke  — builds the image (no push) and runs it against a real pgvector Postgres:
 #                   db-migrate twice (idempotent), app healthy, auth boundaries (login 200, stream 401).
@@ -18,6 +19,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  secrets:
+    # Full history, so a secret committed and removed later is still caught (rules: .gitleaks.toml).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks (pinned image)
+        run: |
+          docker run --rm -v "$PWD:/repo" --entrypoint sh \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            -c 'git config --global --add safe.directory /repo && gitleaks git --redact --no-banner --config /repo/.gitleaks.toml /repo'
+
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
