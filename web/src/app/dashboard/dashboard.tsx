@@ -275,7 +275,7 @@ function TicketDetail(props: { ticket: Ticket; onSaved: (t: Ticket) => void; onC
         <Fact name="Език">{t.language || "—"}</Fact>
         <Fact name="Отговор в наръчника">{t.answer_found_in_kb == null ? "—" : t.answer_found_in_kb ? "да" : "не"}</Fact>
         <Fact name="Искане за пари">
-          {t.refund_requested ? `да${t.refund_amount != null ? ` (до €${Number(t.refund_amount).toFixed(2)})` : ""}` : "не"}
+          {t.refund_requested ? `да${t.refund_amount != null ? ` (€${Number(t.refund_amount).toFixed(2)})` : ""}` : "не"}
         </Fact>
         <Fact name="Обработено от">{t.processed_by || "—"}</Fact>
       </dl>
