@@ -12,6 +12,8 @@ import {
 
 type Values = Record<TicketFormField, string>;
 const EMPTY: Values = { customerName: "", customerEmail: "", orderNumber: "", message: "" };
+const SERVER_ERROR =
+  "В момента не можем да приемем запитването. Моля, опитайте отново след няколко минути. Ако сте изпратили веднъж, изчакайте отговор на имейла си.";
 
 type State =
   | { kind: "editing"; error?: string }
@@ -45,7 +47,12 @@ export function TicketForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...parsed.data, website }),
       });
-      const body = (await response.json()) as SubmitTicketResponse;
+      const body = (await response.json().catch(() => null)) as SubmitTicketResponse | null;
+      if (!body) {
+        // Non-JSON answer (e.g. platform timeout page): a server problem, not the customer's connection.
+        setState({ kind: "editing", error: SERVER_ERROR });
+        return;
+      }
       if (body.ok) {
         setState({ kind: "done", ticketNumber: body.ticketNumber, expected: expectedReply().text });
         setValues(EMPTY);

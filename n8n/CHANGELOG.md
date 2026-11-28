@@ -1,6 +1,11 @@
 # Change log — n8n workflow-и
 
-Най-новите най-горе. SDK кодът на всеки WF е в `n8n/workflows/*.ts`; JSON експортите идват в P6.
+Най-новите най-горе. SDK кодът на всеки WF е в `n8n/workflows/*.ts`, JSON експортите (за импорт) са в `n8n/workflows/*.json`.
+
+## 2026-11-28 — P6 JSON експорти
+- Експортирани публикуваните версии: WF-0 `bde8e45f`, WF-1 `9ee43196`, WF-2 v4 `75f08bd0`, WF-3 `c77ee7b1` → `n8n/workflows/*.json`.
+- Почистени със `n8n/scripts/sanitize-export.mjs`: без ID на credentials (само имена), placeholders за `alert_to`, `approver_email`, `test_recipient` (празен) и Drive file ID; скриптът спира, ако остане имейл адрес.
+- В n8n няма промени.
 
 ## 2026-11-28 — P4 тестове, публикуване на WF-2 v4
 - WF-2 v4 публикуван (`75f08bd0`); сценарии 1–10 и граничните случаи 11–15 съвпадат (docs/test-results.md).

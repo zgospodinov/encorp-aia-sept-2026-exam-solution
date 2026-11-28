@@ -1,0 +1,554 @@
+{
+  "name": "Smart Support Desk | WF-1 | KB Ingest",
+  "description": "Smart Support Desk: indexes the support handbook into kb_documents for RAG, idempotent by metadata.source.",
+  "nodes": [
+    {
+      "id": "b8b06486-2a14-4c2c-989b-fb880d0d3a8e",
+      "name": "On Manual Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        180
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "62cb72ba-5b01-49d0-9360-88ff0e2fbcf0",
+      "name": "Set Ingest Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        260,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "file-id",
+              "name": "handbook_file_id",
+              "value": "REPLACE_WITH_DRIVE_FILE_ID",
+              "type": "string"
+            },
+            {
+              "id": "sheet-name",
+              "name": "sheet_name",
+              "value": "Наръчник (RAG)",
+              "type": "string"
+            },
+            {
+              "id": "source",
+              "name": "source",
+              "value": "drive:EAIA_Izpit_Prilozhenia.xlsx#Наръчник (RAG)",
+              "type": "string"
+            },
+            {
+              "id": "legacy-source",
+              "name": "legacy_source",
+              "value": "handbook.md",
+              "type": "string"
+            },
+            {
+              "id": "min-chars",
+              "name": "min_section_chars",
+              "value": 40,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "e6437270-6f6d-4964-b12d-78c5a55a03f3",
+      "name": "Delete Old Chunks",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1300,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "delete from public.kb_documents where metadata->>'source' in ($1, $2)",
+        "options": {
+          "queryReplacement": "={{ $(\"Set Ingest Config\").first().json.source }},{{ $(\"Set Ingest Config\").first().json.legacy_source }}"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "id": "aa9013f4-9630-4c0c-8737-8884e203025e",
+      "name": "Set Handbook Sections",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1560,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "sections",
+              "name": "sections",
+              "value": "={{ $(\"Keep Handbook Rows\").all().map(row => ({ chunk_id: String(row.json.id), section: String(row.json.section).trim(), text: \"## \" + String(row.json.section).trim() + \"\\n\" + String(row.json.text).trim(), source: $(\"Set Ingest Config\").first().json.source })) }}",
+              "type": "array"
+            }
+          ]
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "7be0f4b2-792d-4872-b496-78ee04efc9a3",
+      "name": "Split Out Sections",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1820,
+        300
+      ],
+      "parameters": {
+        "fieldToSplitOut": "sections",
+        "include": "noOtherFields"
+      }
+    },
+    {
+      "id": "667db44c-d5be-4b31-8f4d-dd1b60b8125d",
+      "name": "Save Chunks To Vector Store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
+      "typeVersion": 1.3,
+      "position": [
+        2080,
+        300
+      ],
+      "parameters": {
+        "mode": "insert",
+        "tableName": "kb_documents",
+        "embeddingBatchSize": 50,
+        "options": {
+          "columnNames": {
+            "values": {
+              "idColumnName": "id",
+              "vectorColumnName": "embedding",
+              "contentColumnName": "content",
+              "metadataColumnName": "metadata"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "id": "ea82dcb0-25f7-4fe6-a68c-3d921d1e5559",
+      "name": "Embeddings: OpenAI 1536",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        2340,
+        530
+      ],
+      "parameters": {
+        "model": "text-embedding-3-large",
+        "options": {
+          "dimensions": 1536
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "id": "654fb713-59ac-4bed-99ef-3385dc65afb2",
+      "name": "Load Section Document",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        2080,
+        530
+      ],
+      "parameters": {
+        "dataType": "json",
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.text }}",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "={{ $json.source }}"
+              },
+              {
+                "name": "section",
+                "value": "={{ $json.section }}"
+              },
+              {
+                "name": "chunk_id",
+                "value": "={{ $json.chunk_id }}"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "6601037f-9fff-412b-a4e1-ef1b76a9aff6",
+      "name": "Split Section Text",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        2080,
+        700
+      ],
+      "parameters": {
+        "chunkSize": 1000,
+        "chunkOverlap": 150,
+        "options": {
+          "splitCode": "markdown"
+        }
+      }
+    },
+    {
+      "id": "5e8903f3-b6ac-4545-88c3-e39471785b0d",
+      "name": "Note - Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -360
+      ],
+      "parameters": {
+        "content": "## Smart Support Desk | WF-1 | KB Ingest\nИндексира наръчника (Приложение А) в `kb_documents` за RAG на агента в WF-2.\nИзточник: Google Drive `EAIA_Izpit_Prilozhenia.xlsx`, лист `Наръчник (RAG)` (редове id / section / text). Всеки ред е едно парче; metadata `source`, `section`, `chunk_id`; embeddings `text-embedding-3-large`, 1536.\n**Тригери:** ръчно (`On Manual Run`) или автоматично при промяна на файла (`On Handbook Updated`, проверка на 5 мин, само когато WF е публикуван).\n**Без дубликати:** преди вмъкване трие редовете със същия `source` (и стария `handbook.md`).",
+        "color": 4,
+        "width": 640,
+        "height": 320
+      }
+    },
+    {
+      "id": "f0b22b71-82f6-469b-9105-93aa696e9674",
+      "name": "Note - Error Strategy",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        620,
+        -360
+      ],
+      "parameters": {
+        "content": "## Стратегия за грешки\n- Drive, Postgres и embeddings: retry 3 × 2 s; после WF-0 (`error_log` + Gmail).\n- Delete е **след** успешно сваляне и непразен лист: при грешка или празен лист старите парчета остават.\n- Ако insert падне по средата: пусни отново (delete + insert е идемпотентно).\n- Drive OAuth в Testing режим: токенът изтича на 7 дни → тригерът спира с грешка, reconnect на credential-а.\n- Не е направено: транзакция за delete + insert.",
+        "color": 3,
+        "width": 640,
+        "height": 320
+      }
+    },
+    {
+      "id": "6b31ec1f-6614-4e51-8461-ad0904ce2348",
+      "name": "Note - Prerequisites",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        -360
+      ],
+      "parameters": {
+        "content": "## Prerequisites\n1. Credentials: `Google Drive - EAIE - Smart Support Desk`, `Postgres - EAIE - Smart Support Desk`, `OpenAI account`.\n2. Файл в Drive с лист `Наръчник (RAG)` и колони `id`, `section`, `text` (ID в `Set Ingest Config`).\n3. Таблица `public.kb_documents` (id, content, metadata, embedding vector(1536)) — supabase/migrations.\n4. Error Workflow = WF-0 в Settings.\n5. Пусни ръчно веднъж преди първия тест на WF-2; публикувай WF-1, за да работи Drive тригерът.",
+        "color": 6,
+        "width": 640,
+        "height": 320
+      }
+    },
+    {
+      "id": "9ed43cd2-5ac0-476f-9a37-0e3cec805118",
+      "name": "On Handbook Updated",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        420
+      ],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "authentication": "oAuth2",
+        "triggerOn": "specificFile",
+        "fileToWatch": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_DRIVE_FILE_ID"
+        },
+        "event": "fileUpdated"
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "name": "Google Drive - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "id": "67077b4a-8d07-4bac-802e-f33a35241ff2",
+      "name": "Fetch Handbook From Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        520,
+        300
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.handbook_file_id }}"
+        },
+        "options": {
+          "binaryPropertyName": "data"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "name": "Google Drive - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "id": "cd019a96-120a-48e1-9d0a-09a3f5d7f426",
+      "name": "Extract Handbook Rows",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        780,
+        300
+      ],
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "data",
+        "options": {
+          "sheetName": "={{ $(\"Set Ingest Config\").first().json.sheet_name }}",
+          "headerRow": true
+        }
+      }
+    },
+    {
+      "id": "0ca7165a-f9ac-49dd-abea-d99b39af1ffe",
+      "name": "Keep Handbook Rows",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        1040,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-section",
+              "leftValue": "={{ String($json.section ?? '').trim() }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            },
+            {
+              "id": "has-body",
+              "leftValue": "={{ String($json.text ?? '').trim().length }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "rightValue": "={{ $(\"Set Ingest Config\").first().json.min_section_chars }}"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "On Manual Run": {
+      "main": [
+        [
+          {
+            "node": "Set Ingest Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Old Chunks": {
+      "main": [
+        [
+          {
+            "node": "Set Handbook Sections",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Handbook Sections": {
+      "main": [
+        [
+          {
+            "node": "Split Out Sections",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings: OpenAI 1536": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Save Chunks To Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Section Document": {
+      "ai_document": [
+        [
+          {
+            "node": "Save Chunks To Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Section Text": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Load Section Document",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On Handbook Updated": {
+      "main": [
+        [
+          {
+            "node": "Set Ingest Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Ingest Config": {
+      "main": [
+        [
+          {
+            "node": "Fetch Handbook From Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Handbook From Drive": {
+      "main": [
+        [
+          {
+            "node": "Extract Handbook Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Handbook Rows": {
+      "main": [
+        [
+          {
+            "node": "Keep Handbook Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Handbook Rows": {
+      "main": [
+        [
+          {
+            "node": "Delete Old Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out Sections": {
+      "main": [
+        [
+          {
+            "node": "Save Chunks To Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Sofia",
+    "executionOrder": "v1",
+    "errorWorkflow": "GcGCqTdB2wRttuqf"
+  },
+  "pinData": {},
+  "tags": []
+}

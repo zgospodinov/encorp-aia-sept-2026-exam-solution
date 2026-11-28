@@ -1,0 +1,1149 @@
+{
+  "name": "Smart Support Desk | WF-3 | Approval & Reply",
+  "description": "Smart Support Desk: sends the reply automatically or after staff approval via Gmail Send and Wait.",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "ticket_number"
+            },
+            {
+              "name": "mode"
+            },
+            {
+              "name": "expected_status"
+            },
+            {
+              "name": "customer_email"
+            },
+            {
+              "name": "customer_first_name"
+            },
+            {
+              "name": "language"
+            },
+            {
+              "name": "draft_reply"
+            },
+            {
+              "name": "summary"
+            },
+            {
+              "name": "department"
+            },
+            {
+              "name": "urgency"
+            },
+            {
+              "name": "policy_decision"
+            },
+            {
+              "name": "status_reason"
+            },
+            {
+              "name": "order_number"
+            },
+            {
+              "name": "product"
+            }
+          ]
+        }
+      },
+      "id": "fa18cae7-3a93-46d4-a4e4-cc622f56fe62",
+      "name": "On Reply Requested",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "approver-email",
+              "name": "approver_email",
+              "value": "approver@example.com",
+              "type": "string"
+            },
+            {
+              "id": "test-recipient",
+              "name": "test_recipient",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "subject",
+              "name": "reply_subject",
+              "value": "={{ $json.language === \"de\" ? \"HomeTech Support – Ihre Anfrage \" : ($json.language === \"en\" ? \"HomeTech Support – your request \" : \"HomeTech поддръжка – запитване \") }}{{ $json.ticket_number }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "25d3c923-0474-4e6c-8d51-c5c5aeaaa5cc",
+      "name": "Set Reply Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        272,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "tickets"
+        },
+        "limit": 1,
+        "where": {
+          "values": [
+            {
+              "column": "ticket_number",
+              "value": "={{ $json.ticket_number }}"
+            }
+          ]
+        },
+        "options": {
+          "outputColumns": [
+            "ticket_number",
+            "status",
+            "final_reply"
+          ]
+        }
+      },
+      "id": "6953b3f7-56de-45f9-912a-00eeb886015a",
+      "name": "Fetch Ticket State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        528,
+        304
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "found",
+              "leftValue": "={{ $json.ticket_number }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            },
+            {
+              "id": "no-final-reply",
+              "leftValue": "={{ $json.final_reply ?? \"\" }}",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            },
+            {
+              "id": "expected-status",
+              "leftValue": "={{ $json.status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "={{ $(\"Set Reply Config\").item.json.expected_status }}"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7fdde9cb-9972-4f20-9144-4b0c4945662b",
+      "name": "Is Ticket Pending?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        784,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Set Reply Config\").item.json.mode }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "send",
+                    "id": "5757db11-8ef3-444b-b4c1-0f8de0814856"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Set Reply Config\").item.json.mode }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "approval",
+                    "id": "59a282c0-5c03-4bdc-87df-c1a8a161f9db"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fb7bbc7a-88e1-4dbc-8dbf-362266935e74",
+      "name": "Route By Reply Mode",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1040,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ ($(\"Set Reply Config\").item.json.test_recipient || \"\").trim() || $(\"Set Reply Config\").item.json.customer_email }}",
+        "subject": "={{ $(\"Set Reply Config\").item.json.reply_subject }}",
+        "emailType": "text",
+        "message": "={{ ($(\"Set Reply Config\").item.json.test_recipient || \"\").trim() ? \"[TEST — original recipient: \" + $(\"Set Reply Config\").item.json.customer_email + \"]\\n\\n\" : \"\" }}{{ $(\"Set Reply Config\").item.json.draft_reply }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "HomeTech Support"
+        }
+      },
+      "id": "7b6c3bbe-34a7-4620-adac-feb290f80b8d",
+      "name": "Send Reply Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1312,
+        144
+      ],
+      "webhookId": "075578b0-e131-4cb0-b551-fece718d35c7",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "tickets"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket_number": "={{ $(\"Set Reply Config\").item.json.ticket_number }}",
+            "final_reply": "={{ $(\"Set Reply Config\").item.json.draft_reply }}",
+            "processed_by": "AI (auto-reply)"
+          },
+          "matchingColumns": [
+            "ticket_number"
+          ],
+          "schema": [
+            {
+              "id": "ticket_number",
+              "displayName": "ticket_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "final_reply",
+              "displayName": "final_reply",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "processed_by",
+              "displayName": "processed_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d584f6d0-7137-402b-aabc-0b57f7acb18d",
+      "name": "Save Sent Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1568,
+        144
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "={{ $(\"Set Reply Config\").item.json.approver_email }}",
+        "subject": "=[SSD] Одобрение: {{ $(\"Set Reply Config\").item.json.ticket_number }} · {{ $(\"Set Reply Config\").item.json.policy_decision }} · {{ $(\"Set Reply Config\").item.json.urgency }}",
+        "message": "=Запитване: {{ $(\"Set Reply Config\").item.json.ticket_number }} (поръчка {{ $(\"Set Reply Config\").item.json.order_number }}, {{ $(\"Set Reply Config\").item.json.product }})\nОтдел: {{ $(\"Set Reply Config\").item.json.department }} · Спешност: {{ $(\"Set Reply Config\").item.json.urgency }}\nПравило: {{ $(\"Set Reply Config\").item.json.policy_decision }} — {{ $(\"Set Reply Config\").item.json.status_reason }}\nРезюме: {{ $(\"Set Reply Config\").item.json.summary }}\n\nЧернова на отговора:\n{{ $(\"Set Reply Config\").item.json.draft_reply }}",
+        "responseType": "customForm",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Approve"
+                  },
+                  {
+                    "option": "Reject"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Edited reply",
+              "fieldType": "textarea",
+              "defaultValue": "={{ $(\"Set Reply Config\").item.json.draft_reply }}"
+            },
+            {
+              "fieldLabel": "Comment",
+              "fieldType": "textarea",
+              "placeholder": "Причина при отказ или бележка за колегите"
+            }
+          ]
+        },
+        "options": {
+          "messageButtonLabel": "Прегледай и реши",
+          "responseFormTitle": "Одобрение на отговор",
+          "responseFormButtonLabel": "Изпрати решението",
+          "limitWaitTime": {
+            "values": {
+              "resumeAmount": 3,
+              "resumeUnit": "days"
+            }
+          },
+          "appendAttribution": false
+        }
+      },
+      "id": "c2b0811d-db17-4482-8de3-d8940710aea3",
+      "name": "Request Staff Approval",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1312,
+        464
+      ],
+      "webhookId": "4ce1f03d-4164-4c38-9122-ac519a9bed7b",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "decision",
+              "name": "decision",
+              "value": "={{ $json.data?.decision ?? $json.data?.Decision ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "edited-reply",
+              "name": "edited_reply",
+              "value": "={{ String($json.data?.edited_reply ?? $json.data?.[\"Edited reply\"] ?? \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "comment",
+              "name": "comment",
+              "value": "={{ String($json.data?.comment ?? $json.data?.Comment ?? \"\").trim() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a5c87a91-e928-4fee-badd-d682a3553554",
+      "name": "Set Staff Decision",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1568,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "tickets"
+        },
+        "limit": 1,
+        "where": {
+          "values": [
+            {
+              "column": "ticket_number",
+              "value": "={{ $(\"Set Reply Config\").item.json.ticket_number }}"
+            }
+          ]
+        },
+        "options": {
+          "outputColumns": [
+            "ticket_number",
+            "status",
+            "final_reply"
+          ]
+        }
+      },
+      "id": "700996ac-9122-47aa-8bb2-4c1bba3f581e",
+      "name": "Fetch Ticket After Approval",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1824,
+        464
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Set Staff Decision\").item.json.decision }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Approve"
+                  },
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Waiting for approval"
+                  },
+                  {
+                    "leftValue": "={{ $json.final_reply ?? \"\" }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "empty",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Set Staff Decision\").item.json.decision }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Reject"
+                  },
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Waiting for approval"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Set Staff Decision\").item.json.decision }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "empty",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  },
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Waiting for approval"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b84593fd-d9f1-41a0-b5c8-b35d0de35185",
+      "name": "Route By Staff Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2080,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "final-reply",
+              "name": "final_reply",
+              "value": "={{ $(\"Set Staff Decision\").item.json.edited_reply || $(\"Set Reply Config\").item.json.draft_reply }}",
+              "type": "string"
+            },
+            {
+              "id": "comment",
+              "name": "comment",
+              "value": "={{ $(\"Set Staff Decision\").item.json.comment }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2b0a435-85ad-4996-9c09-2c924cff7c33",
+      "name": "Set Final Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2352,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ ($(\"Set Reply Config\").item.json.test_recipient || \"\").trim() || $(\"Set Reply Config\").item.json.customer_email }}",
+        "subject": "={{ $(\"Set Reply Config\").item.json.reply_subject }}",
+        "emailType": "text",
+        "message": "={{ ($(\"Set Reply Config\").item.json.test_recipient || \"\").trim() ? \"[TEST — original recipient: \" + $(\"Set Reply Config\").item.json.customer_email + \"]\\n\\n\" : \"\" }}{{ $json.final_reply }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "HomeTech Support"
+        }
+      },
+      "id": "9cf830cb-00c0-4b99-a70b-370b928a5213",
+      "name": "Send Approved Reply Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2608,
+        304
+      ],
+      "webhookId": "7100f6f3-f545-48fe-a463-783eb228b172",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "tickets"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket_number": "={{ $(\"Set Reply Config\").item.json.ticket_number }}",
+            "status": "Approved & sent",
+            "final_reply": "={{ $(\"Set Final Reply\").item.json.final_reply }}",
+            "status_reason": "={{ $(\"Set Final Reply\").item.json.comment || \"Approved by staff via e-mail\" }}",
+            "processed_by": "staff (e-mail approval)"
+          },
+          "matchingColumns": [
+            "ticket_number"
+          ],
+          "schema": [
+            {
+              "id": "ticket_number",
+              "displayName": "ticket_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "final_reply",
+              "displayName": "final_reply",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status_reason",
+              "displayName": "status_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "processed_by",
+              "displayName": "processed_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "34380817-bf1f-4525-b612-76151fd5110b",
+      "name": "Save Approved Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        2864,
+        304
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "tickets"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket_number": "={{ $(\"Set Reply Config\").item.json.ticket_number }}",
+            "status": "Rejected",
+            "status_reason": "={{ $(\"Set Staff Decision\").item.json.comment || \"Rejected by staff via e-mail\" }}",
+            "processed_by": "staff (e-mail approval)"
+          },
+          "matchingColumns": [
+            "ticket_number"
+          ],
+          "schema": [
+            {
+              "id": "ticket_number",
+              "displayName": "ticket_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status_reason",
+              "displayName": "status_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "processed_by",
+              "displayName": "processed_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c96b3a15-16b4-4fc9-a511-243b6264c137",
+      "name": "Save Rejected Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        2352,
+        464
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "tickets"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket_number": "={{ $(\"Set Reply Config\").item.json.ticket_number }}",
+            "status": "Manual review",
+            "status_reason": "Approval timed out after 3 days"
+          },
+          "matchingColumns": [
+            "ticket_number"
+          ],
+          "schema": [
+            {
+              "id": "ticket_number",
+              "displayName": "ticket_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status_reason",
+              "displayName": "status_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bb6262e0-aa69-4633-b4e7-ba29002537fe",
+      "name": "Save Manual Review Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        2352,
+        640
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres - EAIE - Smart Support Desk"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Smart Support Desk | WF-3 | Approval & Reply\nВика се от WF-2 (без изчакване).\n- **send** (R2, R7 → Auto-answered; R5 → Rejected): Gmail отговор до клиента, `final_reply`, `processed_by = AI`.\n- **approval** (R3, R4, R6): Gmail **Send and Wait** с форма (Approve/Reject, редактиран текст, коментар) → Approved & sent / Rejected (без имейл) / Manual review при изтекли 3 дни.\n**Тестов режим:** ако `test_recipient` в Set Reply Config е попълнен, всички имейли до клиенти отиват там.",
+        "height": 300,
+        "width": 760,
+        "color": 4
+      },
+      "id": "6926e443-2e17-4fd2-b002-bfa2e8adfe43",
+      "name": "Note - Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -64,
+        -336
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Стратегия за грешки\n- **Идемпотентност:** `Is Ticket Pending?` спира, ако `final_reply` вече има или статусът не е очакваният. След одобрението статусът се проверява пак (таблото може да го е сменило) — тогава нищо не се праща и не се презаписва.\n- Gmail нодовете са **без** retry (да не се дублират имейли). Postgres: retry 3 × 2 s.\n- Грешка в Gmail/Postgres → WF-0 (`error_log` + Gmail); ticket остава в предишния статус и се вижда в таблото.\n- Не е направено: повторно напомняне към одобряващия преди изтичането.",
+        "height": 300,
+        "width": 760,
+        "color": 3
+      },
+      "id": "30c80290-9b36-49e8-a068-1317490c0c97",
+      "name": "Note - Error Strategy",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        -336
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Prerequisites\n1. Credentials: `Gmail – Smart Support Desk` (OAuth2), `Postgres – Supabase SSD`.\n2. В **Set Reply Config**: `approver_email`; `test_recipient` (празно = реалният клиент).\n3. Error Workflow = WF-0 в Settings.\n4. Публикуван, за да може WF-2 да го вика в production.",
+        "height": 300,
+        "width": 760,
+        "color": 6
+      },
+      "id": "7e6849c0-f06d-46d5-b80e-e1de12902c08",
+      "name": "Note - Prerequisites",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1504,
+        -336
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 5. Close Without E-mail\nReject → **Rejected** с коментара на служителя; изтекли 3 дни → **Manual review**. Клиентът не получава имейл.",
+        "height": 528,
+        "width": 548,
+        "color": 5
+      },
+      "id": "62be978d-2ed4-4785-8d8d-357201a874a8",
+      "name": "Group - Close Without Email",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2272,
+        592
+      ]
+    }
+  ],
+  "connections": {
+    "On Reply Requested": {
+      "main": [
+        [
+          {
+            "node": "Set Reply Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Reply Config": {
+      "main": [
+        [
+          {
+            "node": "Fetch Ticket State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Ticket State": {
+      "main": [
+        [
+          {
+            "node": "Is Ticket Pending?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Ticket Pending?": {
+      "main": [
+        [
+          {
+            "node": "Route By Reply Mode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route By Reply Mode": {
+      "main": [
+        [
+          {
+            "node": "Send Reply Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Request Staff Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reply Email": {
+      "main": [
+        [
+          {
+            "node": "Save Sent Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Staff Approval": {
+      "main": [
+        [
+          {
+            "node": "Set Staff Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Staff Decision": {
+      "main": [
+        [
+          {
+            "node": "Fetch Ticket After Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Ticket After Approval": {
+      "main": [
+        [
+          {
+            "node": "Route By Staff Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route By Staff Decision": {
+      "main": [
+        [
+          {
+            "node": "Set Final Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Rejected Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Manual Review Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Final Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Approved Reply Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Approved Reply Email": {
+      "main": [
+        [
+          {
+            "node": "Save Approved Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Sofia",
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "errorWorkflow": "GcGCqTdB2wRttuqf"
+  },
+  "pinData": {},
+  "tags": []
+}

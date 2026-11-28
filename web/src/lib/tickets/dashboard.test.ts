@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Ticket } from "@/lib/types";
-import { EMPTY_FILTERS, filterTickets, openStats, sortTickets, upsertTicket } from "./dashboard";
+import { EMPTY_FILTERS, filterTickets, mergeTickets, openStats, sortTickets, upsertTicket } from "./dashboard";
 
 let nextId = 1;
 const ticket = (over: Partial<Ticket>): Ticket =>
@@ -54,5 +54,10 @@ describe("dashboard helpers", () => {
     const updated = { ...tickets[3], status: "Auto-answered" };
     expect(upsertTicket(tickets, updated)[3].status).toBe("Auto-answered");
     expect(upsertTicket(tickets, ticket({}))).toHaveLength(5);
+  });
+
+  it("mergeTickets keeps one copy per id, newest first", () => {
+    const merged = mergeTickets([tickets[0], tickets[2]], [tickets[0], tickets[1], tickets[3]]);
+    expect(merged.map((t) => t.id)).toEqual([tickets[3].id, tickets[1].id, tickets[2].id, tickets[0].id]);
   });
 });

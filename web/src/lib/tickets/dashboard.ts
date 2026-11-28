@@ -57,6 +57,13 @@ export function openStats(tickets: Ticket[]): OpenStats {
   return { total, byDepartment, byUrgency };
 }
 
+/** Union of ticket lists by id (later lists win), newest first. */
+export function mergeTickets(...lists: Ticket[][]): Ticket[] {
+  const byId = new Map<number, Ticket>();
+  for (const list of lists) for (const t of list) byId.set(t.id, t);
+  return [...byId.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
 /** Applies a Realtime change to the list (insert or replace by id). */
 export function upsertTicket(tickets: Ticket[], ticket: Ticket): Ticket[] {
   const index = tickets.findIndex((t) => t.id === ticket.id);

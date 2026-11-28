@@ -20,6 +20,18 @@ export function rateLimit(key: string, limit: number, windowMs: number, now = Da
   return bucket.count <= limit;
 }
 
+/**
+ * Client IP from headers set by the trusted edge, not by the client:
+ * Vercel sets x-vercel-forwarded-for / x-real-ip; NGINX Proxy Manager sets x-real-ip ($remote_addr).
+ * The first X-Forwarded-For entry is client-controlled behind proxies that append to it,
+ * so it is only the last resort (local dev).
+ */
 export function clientIp(headers: Headers): string {
-  return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || "unknown";
+  const first = (value: string | null) => value?.split(",")[0]?.trim() || undefined;
+  return (
+    first(headers.get("x-vercel-forwarded-for")) ??
+    first(headers.get("x-real-ip")) ??
+    first(headers.get("x-forwarded-for")) ??
+    "unknown"
+  );
 }

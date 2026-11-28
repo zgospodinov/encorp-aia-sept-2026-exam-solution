@@ -46,23 +46,30 @@ export function Dashboard({ initialTickets }: { initialTickets: Ticket[] }) {
   const [live, setLive] = useState(false);
   const [flash, setFlash] = useState<Set<number>>(new Set());
 
-  useEffect(
-    () =>
-      ticketRealtime.subscribe((change) => {
-        if (change.type === "delete") {
-          setTickets((list) => list.filter((t) => t.id !== change.id));
-          return;
-        }
-        setTickets((list) => upsertTicket(list, change.ticket));
-        setFlash((s) => new Set(s).add(change.ticket.id));
-        setTimeout(() => setFlash((s) => {
+  useEffect(() => {
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const unsubscribe = ticketRealtime.subscribe((change) => {
+      if (change.type === "delete") {
+        setTickets((list) => list.filter((t) => t.id !== change.id));
+        return;
+      }
+      setTickets((list) => upsertTicket(list, change.ticket));
+      setFlash((s) => new Set(s).add(change.ticket.id));
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        setFlash((s) => {
           const next = new Set(s);
           next.delete(change.ticket.id);
           return next;
-        }), 2500);
-      }, setLive),
-    [],
-  );
+        });
+      }, 2500);
+      timers.add(timer);
+    }, setLive);
+    return () => {
+      unsubscribe();
+      timers.forEach(clearTimeout);
+    };
+  }, []);
 
   const visible = useMemo(() => sortTickets(filterTickets(tickets, filters)), [tickets, filters]);
   const stats = useMemo(() => openStats(tickets), [tickets]);
@@ -133,7 +140,8 @@ export function Dashboard({ initialTickets }: { initialTickets: Ticket[] }) {
         <section aria-label="Детайли" className="rounded-xl border border-border bg-surface">
           {selected ? (
             <TicketDetail
-              key={selected.id}
+              // Re-mount when the status changes live, so the picker never holds a stale value.
+              key={`${selected.id}:${selected.status}`}
               ticket={selected}
               onSaved={(t) => setTickets((list) => upsertTicket(list, t))}
               onClose={() => setSelectedId(null)}
@@ -239,7 +247,12 @@ function TicketDetail(props: { ticket: Ticket; onSaved: (t: Ticket) => void; onC
 
   const save = () =>
     startTransition(async () => {
-      const result = await updateTicketStatus({ ticketNumber: t.ticket_number, status, statusReason: reason });
+      const result = await updateTicketStatus({
+        ticketNumber: t.ticket_number,
+        status,
+        statusReason: reason,
+        expectedStatus: t.status as TicketStatus,
+      });
       if (result.ok) {
         props.onSaved(result.ticket);
         setMessage({ ok: true, text: "Статусът е записан." });

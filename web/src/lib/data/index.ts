@@ -5,8 +5,18 @@
 import type { StaffMember, Ticket, TicketStatusChange } from "@/lib/types";
 
 export interface TicketRepository {
-  listRecent(limit?: number): Promise<Ticket[]>;
-  updateStatus(ticketNumber: string, change: TicketStatusChange, processedBy: string): Promise<Ticket>;
+  /** All open tickets plus the latest `limit` tickets of any status, newest first. */
+  listForDashboard(limit?: number): Promise<Ticket[]>;
+  /**
+   * Changes the status only if it is still `expectedStatus` (optimistic check against the
+   * workflows changing it meanwhile). Returns null when it was changed by someone else.
+   */
+  updateStatus(
+    ticketNumber: string,
+    change: TicketStatusChange,
+    processedBy: string,
+    expectedStatus: string,
+  ): Promise<Ticket | null>;
 }
 
 export interface AuthService {

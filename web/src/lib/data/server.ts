@@ -1,6 +1,7 @@
 import "server-only";
 import { getServerSupabase } from "@/lib/supabase/server";
-import type { StaffMember, StaffRole, Ticket } from "@/lib/types";
+import { mergeTickets } from "@/lib/tickets/dashboard";
+import { OPEN_STATUSES, type StaffMember, type StaffRole, type Ticket } from "@/lib/types";
 import type { AuthService, TicketRepository } from "./index";
 
 const TICKET_COLUMNS = "*";
@@ -8,17 +9,18 @@ const TICKET_COLUMNS = "*";
 export async function ticketRepository(): Promise<TicketRepository> {
   const supabase = await getServerSupabase();
   return {
-    async listRecent(limit = 200) {
-      const { data, error } = await supabase
-        .from("tickets")
-        .select(TICKET_COLUMNS)
-        .order("created_at", { ascending: false })
-        .limit(limit);
+    async listForDashboard(limit = 200) {
+      // Open tickets are always loaded, so old ones never drop out of the list or the stats.
+      const [open, recent] = await Promise.all([
+        supabase.from("tickets").select(TICKET_COLUMNS).in("status", [...OPEN_STATUSES]),
+        supabase.from("tickets").select(TICKET_COLUMNS).order("created_at", { ascending: false }).limit(limit),
+      ]);
+      const error = open.error ?? recent.error;
       if (error) throw new Error(`Could not load tickets: ${error.message}`);
-      return (data ?? []) as Ticket[];
+      return mergeTickets((open.data ?? []) as Ticket[], (recent.data ?? []) as Ticket[]);
     },
 
-    async updateStatus(ticketNumber, change, processedBy) {
+    async updateStatus(ticketNumber, change, processedBy, expectedStatus) {
       const { data, error } = await supabase
         .from("tickets")
         .update({
@@ -27,10 +29,11 @@ export async function ticketRepository(): Promise<TicketRepository> {
           processed_by: processedBy,
         })
         .eq("ticket_number", ticketNumber)
+        .eq("status", expectedStatus)
         .select(TICKET_COLUMNS)
-        .single();
+        .maybeSingle();
       if (error) throw new Error(`Could not update ticket: ${error.message}`);
-      return data as Ticket;
+      return (data as Ticket | null) ?? null;
     },
   };
 }

@@ -39,6 +39,8 @@ deploy/               бонус: docker compose, Dockerfile, cloud-init, backup
 
 Всеки етап: Plan режим → изпълнение → тест → commit по `.gitmessage` → PR по шаблона → merge → обновяване на `../CHECKPOINT.md`.
 
+**Ред на изпълнение (решение от 2026-11-28):** P0–P4 → **P6 → P7 → PROD → P5**. Първо се завършват основната задача и бонусът (собствен сървър). Допълнителните функции от P5 са последни, след като двете задачи са окомплектовани.
+
 ### P0 — Bootstrap (`chore/bootstrap`)
 - [x] Git репо, `.gitignore`, `.env.example`, шаблони за commit и PR, `CONTRIBUTING.md`
 - [x] `docs/requirements-analysis.md`, `docs/implementation-plan.md`, `docs/architecture.md`
